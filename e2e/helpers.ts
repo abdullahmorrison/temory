@@ -23,7 +23,7 @@ export const test = base.extend<{ signedIn: boolean; fresh: void }>({
     async ({ context, baseURL, signedIn }, use) => {
       const db = new Database(DATABASE_PATH);
       db.pragma("foreign_keys = ON");
-      db.exec("DELETE FROM entries; DELETE FROM places; DELETE FROM activities; DELETE FROM people; DELETE FROM relationship_types WHERE preset = 0; DELETE FROM users;");
+      db.exec("DELETE FROM entries; DELETE FROM schedule_items; DELETE FROM places; DELETE FROM activities; DELETE FROM people; DELETE FROM relationship_types WHERE preset = 0; DELETE FROM users;");
       const { id } = db.prepare("INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?) RETURNING id").get(ME.name, ME.email, hashPassword(ME.password)) as { id: number };
       if (signedIn) {
         const token = randomBytes(32).toString("base64url");
