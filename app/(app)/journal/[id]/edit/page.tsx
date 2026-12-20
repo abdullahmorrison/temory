@@ -24,6 +24,7 @@ async function Edit({ params }: { params: Promise<{ id: string }> }) {
         activities={await activitiesForPicker()}
         closeHref="/journal"
         defaults={defaults}
+        event={moment.event}
       />
       <div className="mt-14 border-t border-line pt-6">
         <ConfirmDelete label="Delete this moment" warning="Delete this moment? This can't be undone." action={removeMoment.bind(null, moment.id, "/journal")} />

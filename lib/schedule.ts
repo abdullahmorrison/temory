@@ -1,25 +1,10 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
-import {
-  activities,
-  people,
-  places,
-  relationshipTypes,
-  scheduleActivities,
-  scheduleItems,
-  schedulePeople,
-  schedulePlaces,
-} from "@/db/schema";
+import { activities, entries, people, places, relationshipTypes, scheduleActivities, scheduleItems, schedulePeople, schedulePlaces } from "@/db/schema";
 import type { Db, UserDb } from "@/lib/db";
 import { isDate, isTime } from "@/lib/dates";
 import { personEmoji, withType } from "@/lib/people";
 import { placeTitle } from "@/lib/places";
-import {
-  firstSentence,
-  REPEATS,
-  SCHEDULE_KINDS,
-  type Repeat,
-  type ScheduleKind,
-} from "@/lib/occurrences";
+import { firstSentence, REPEATS, SCHEDULE_KINDS, type Repeat, type ScheduleKind } from "@/lib/occurrences";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
@@ -40,13 +25,7 @@ export type ScheduleInput = {
 const unique = (ids: number[] = []) => [...new Set(ids)];
 
 /** Checks every id belongs to you; throws `message` when one doesn't. */
-function check(
-  db: Db,
-  table: typeof people | typeof activities | typeof places,
-  userId: number,
-  ids: number[],
-  message: string,
-) {
+function check(db: Db, table: typeof people | typeof activities | typeof places, userId: number, ids: number[], message: string) {
   if (!ids.length) return;
   const found = db
     .select({ id: table.id })
@@ -58,8 +37,7 @@ function check(
 
 /** Trims and checks the input; throws a message fit to show the user. */
 function clean({ db, userId }: UserDb, input: ScheduleInput) {
-  if (!SCHEDULE_KINDS.includes(input.kind as ScheduleKind))
-    throw new Error("Unknown kind of item.");
+  if (!SCHEDULE_KINDS.includes(input.kind as ScheduleKind)) throw new Error("Unknown kind of item.");
   const kind = input.kind as ScheduleKind;
   // A plan is written like a journal entry, and its first sentence names it; something in someone's life has a title and notes.
   const notes = (input.notes ?? "").trim();
@@ -71,18 +49,11 @@ function clean({ db, userId }: UserDb, input: ScheduleInput) {
   const repeat = (input.repeat || "never") as Repeat;
   if (!REPEATS.includes(repeat)) throw new Error("Unknown repeat.");
   const personIds = unique(input.personIds);
-  if (kind === "theirs" && !personIds.length)
-    throw new Error("Whose life is it in? Add someone.");
+  if (kind === "theirs" && !personIds.length) throw new Error("Whose life is it in? Add someone.");
   const activityIds = unique(input.activityIds);
   const placeIds = unique(input.placeIds);
   check(db, people, userId, personIds, "Someone you added no longer exists.");
-  check(
-    db,
-    activities,
-    userId,
-    activityIds,
-    "An activity you added no longer exists.",
-  );
+  check(db, activities, userId, activityIds, "An activity you added no longer exists.");
   check(db, places, userId, placeIds, "A place you added no longer exists.");
   return {
     values: {
@@ -99,25 +70,13 @@ function clean({ db, userId }: UserDb, input: ScheduleInput) {
   };
 }
 
-function setLinks(
-  tx: Tx,
-  itemId: number,
-  {
-    personIds,
-    activityIds,
-    placeIds,
-  }: { personIds: number[]; activityIds: number[]; placeIds: number[] },
-) {
+function setLinks(tx: Tx, itemId: number, { personIds, activityIds, placeIds }: { personIds: number[]; activityIds: number[]; placeIds: number[] }) {
   tx.delete(schedulePeople).where(eq(schedulePeople.itemId, itemId)).run();
-  tx.delete(scheduleActivities)
-    .where(eq(scheduleActivities.itemId, itemId))
-    .run();
+  tx.delete(scheduleActivities).where(eq(scheduleActivities.itemId, itemId)).run();
   tx.delete(schedulePlaces).where(eq(schedulePlaces.itemId, itemId)).run();
   if (personIds.length)
     tx.insert(schedulePeople)
-      .values(
-        personIds.map((personId, position) => ({ itemId, personId, position })),
-      )
+      .values(personIds.map((personId, position) => ({ itemId, personId, position })))
       .run();
   if (activityIds.length)
     tx.insert(scheduleActivities)
@@ -130,8 +89,7 @@ function setLinks(
 }
 
 /** One of your schedule items, by id. */
-const yourItem = (userId: number, id: number) =>
-  and(eq(scheduleItems.id, id), eq(scheduleItems.userId, userId));
+const yourItem = (userId: number, id: number) => and(eq(scheduleItems.id, id), eq(scheduleItems.userId, userId));
 
 export function createScheduleItem(my: UserDb, input: ScheduleInput) {
   const { values, ...links } = clean(my, input);
@@ -146,19 +104,10 @@ export function createScheduleItem(my: UserDb, input: ScheduleInput) {
   });
 }
 
-export function updateScheduleItem(
-  my: UserDb,
-  id: number,
-  input: ScheduleInput,
-) {
+export function updateScheduleItem(my: UserDb, id: number, input: ScheduleInput) {
   const { values, ...links } = clean(my, input);
   return my.db.transaction((tx) => {
-    const updated = tx
-      .update(scheduleItems)
-      .set(values)
-      .where(yourItem(my.userId, id))
-      .returning()
-      .get();
+    const updated = tx.update(scheduleItems).set(values).where(yourItem(my.userId, id)).returning().get();
     if (!updated) throw new Error("This item no longer exists.");
     setLinks(tx, id, links);
     return updated;
@@ -171,20 +120,16 @@ export function deleteScheduleItem({ db, userId }: UserDb, id: number) {
 }
 
 type Grouped<T> = Map<number, T[]>;
-function group<T extends { itemId: number }>(
-  rows: T[],
-): Grouped<Omit<T, "itemId">> {
+function group<T extends { itemId: number }>(rows: T[]): Grouped<Omit<T, "itemId">> {
   const by = new Map<number, Omit<T, "itemId">[]>();
-  for (const { itemId, ...rest } of rows)
-    by.set(itemId, [...(by.get(itemId) ?? []), rest]);
+  for (const { itemId, ...rest } of rows) by.set(itemId, [...(by.get(itemId) ?? []), rest]);
   return by;
 }
 
 /** Every item on your schedule with its people (in the order added), activities and places, soonest first. */
 export function listSchedule({ db, userId }: UserDb, where?: { id?: number }) {
   const mine = eq(scheduleItems.userId, userId);
-  const filter =
-    where?.id === undefined ? mine : and(mine, eq(scheduleItems.id, where.id));
+  const filter = where?.id === undefined ? mine : and(mine, eq(scheduleItems.id, where.id));
   const items = db
     .select({
       id: scheduleItems.id,
@@ -197,11 +142,7 @@ export function listSchedule({ db, userId }: UserDb, where?: { id?: number }) {
     })
     .from(scheduleItems)
     .where(filter)
-    .orderBy(
-      asc(scheduleItems.date),
-      asc(scheduleItems.time),
-      asc(scheduleItems.id),
-    )
+    .orderBy(asc(scheduleItems.date), asc(scheduleItems.time), asc(scheduleItems.id))
     .all();
   if (!items.length) return [];
   const ids = items.map((i) => i.id);
@@ -249,6 +190,10 @@ export function listSchedule({ db, userId }: UserDb, where?: { id?: number }) {
       .where(inArray(schedulePlaces.itemId, ids))
       .all(),
   );
+  // The days each event was logged as a moment, so Just happened can leave those out.
+  const logged = new Map<number, string[]>();
+  for (const e of db.select({ eventId: entries.eventId, date: entries.date }).from(entries).where(inArray(entries.eventId, ids)).all())
+    if (e.eventId) logged.set(e.eventId, [...(logged.get(e.eventId) ?? []), e.date]);
   return items.map((item) => ({
     ...item,
     time: item.time ?? "",
@@ -258,6 +203,7 @@ export function listSchedule({ db, userId }: UserDb, where?: { id?: number }) {
       id: p.id,
       title: placeTitle(p),
     })),
+    logged: logged.get(item.id) ?? [],
   }));
 }
 

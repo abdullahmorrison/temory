@@ -3,12 +3,16 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { ActivityIcon } from "@/components/activity-icon";
 import { CloseLink } from "@/components/nav-stack";
+import { MomentItem } from "@/components/moment-item";
 import { Panel } from "@/components/panel";
+import { SectionLabel } from "@/components/section-label";
 import { DateLine, RelativeDay } from "@/components/schedule-when";
 import { firstName, initials } from "@/lib/names";
 import { repeatLabel } from "@/lib/occurrences";
 import { personColor } from "@/lib/person-colors";
+import { listMoments } from "@/lib/moments";
 import type { ScheduleItem } from "@/lib/schedule";
+import { signedIn } from "@/lib/session";
 import { itemFromParams } from "./data";
 
 const chip = "flex items-center gap-1.5 rounded-full bg-surface px-2.5 py-1 text-[0.8125rem] font-medium transition-[filter] hover:brightness-95";
@@ -54,6 +58,22 @@ function Notes({ notes }: { notes: string }) {
   return notes ? <p className="mt-6 font-serif text-[1.0625rem] leading-[1.85] whitespace-pre-line">{notes}</p> : null;
 }
 
+/** The moments logged from this event, newest first; nothing until one is. */
+async function Journal({ id }: { id: number }) {
+  const moments = listMoments(await signedIn(), { eventId: id });
+  if (!moments.length) return null;
+  return (
+    <section className="mt-10 flex flex-col gap-2.5">
+      <SectionLabel>Journal</SectionLabel>
+      <div className="flex flex-col gap-1">
+        {moments.map((m) => (
+          <MomentItem key={m.id} moment={m} about={{ event: id }} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function Eyebrow({ className, children }: { className: string; children: React.ReactNode }) {
   return (
     <p className={`flex items-center gap-1.5 text-[0.6875rem] font-medium tracking-[0.12em] uppercase ${className}`}>
@@ -67,7 +87,11 @@ function Eyebrow({ className, children }: { className: string; children: React.R
 function Top({ id, className = "text-muted" }: { id: number; className?: string }) {
   return (
     <div className="flex items-center justify-between desk:pr-10">
-      <CloseLink href="/schedule" aria-label="Back to schedule" className={`-ml-1.5 rounded-full p-1.5 transition-colors hover:bg-surface/60 desk:hidden ${className}`}>
+      <CloseLink
+        href="/schedule"
+        aria-label="Back to schedule"
+        className={`-ml-1.5 rounded-full p-1.5 transition-colors hover:bg-surface/60 desk:hidden ${className}`}
+      >
         <ChevronLeft size="1.375rem" />
       </CloseLink>
       <Link href={`/schedule/${id}/edit`} className={`rounded-full px-3 py-1 text-sm transition-colors hover:bg-surface/60 desk:-ml-3 ${className}`}>
@@ -94,6 +118,7 @@ async function Item({ params }: { params: Promise<{ id: string }> }) {
         </div>
         <Chips item={item} people={item.people} />
         <Notes notes={item.notes} />
+        <Journal id={item.id} />
       </Panel>
     );
   }
@@ -103,9 +128,7 @@ async function Item({ params }: { params: Promise<{ id: string }> }) {
     <Panel close={{ href: "/schedule", label: "Close" }}>
       <div className={`-mx-7 -mt-12 px-7 pt-12 pb-6 desk:-mx-9 desk:-mt-8 desk:px-9 desk:pt-8 ${c.fill} ${c.ink}`}>
         <Top id={item.id} className={c.ink} />
-        <Eyebrow className="mt-5">
-          In someone&apos;s life
-        </Eyebrow>
+        <Eyebrow className="mt-5">In someone&apos;s life</Eyebrow>
         <div className="mt-4 flex items-center gap-4">
           <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-paper font-serif text-xl">{initials(whose.name)}</span>
           <div className="flex flex-col">
@@ -122,6 +145,7 @@ async function Item({ params }: { params: Promise<{ id: string }> }) {
       </div>
       <Chips item={item} people={others} />
       <Notes notes={item.notes} />
+      <Journal id={item.id} />
     </Panel>
   );
 }

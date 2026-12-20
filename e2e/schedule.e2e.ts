@@ -1,14 +1,20 @@
 import type { Page } from "@playwright/test";
-import { addActivity, addPerson, confirmDelete, expect, follow, link, test } from "./helpers";
+import { addActivity, addPerson, confirmDelete, editor, expect, follow, link, test } from "./helpers";
 
-const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name, exact: typeof name === "string" }).filter({ visible: true }).first();
+const button = (page: Page, name: string | RegExp) =>
+  page
+    .getByRole("button", { name, exact: typeof name === "string" })
+    .filter({ visible: true })
+    .first();
 const dialog = (page: Page, name: string) => page.getByRole("dialog", { name });
 
 /** Opens the Add sheet from the schedule's header and picks a kind. */
 async function startAdding(page: Page, kind: "Something I'm doing" | "Something in someone's life") {
   await page.goto("/schedule");
   await button(page, "Add to schedule").click();
-  await dialog(page, "Add to schedule").getByRole("link", { name: new RegExp(kind) }).click();
+  await dialog(page, "Add to schedule")
+    .getByRole("link", { name: new RegExp(kind) })
+    .click();
   await expect(page).toHaveURL(/\/schedule\/new\?kind=/);
 }
 
@@ -78,6 +84,33 @@ test("a day picked on the calendar can be added to", async ({ page }) => {
   await page.goto("/schedule");
   await page.locator("[aria-current=date]").filter({ visible: true }).click();
   await button(page, /^Add to \w+day$/).click();
-  await dialog(page, "Add to schedule").getByRole("link", { name: /Something I'm doing/ }).click();
+  await dialog(page, "Add to schedule")
+    .getByRole("link", { name: /Something I'm doing/ })
+    .click();
   await expect(page).toHaveURL(/\/schedule\/new\?kind=plan&date=\d{4}-\d{2}-\d{2}$/);
+});
+
+test("a plan that just happened is logged into the journal and shows on the plan", async ({ page }) => {
+  await addPerson(page, "Sam");
+  const d = new Date(Date.now() - 86_400_000);
+  const yesterday = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  await page.goto(`/schedule/new?kind=plan&date=${yesterday}`);
+  await page.getByRole("textbox", { name: "What's the plan?" }).fill("Pickleball");
+  await pick(page, "Who", "Who's coming", "Sam");
+  await button(page, "Save").click();
+  await expect(page).toHaveURL(/\/schedule\/\d+$/);
+  const plan = page.url();
+
+  await page.goto("/schedule");
+  const just = page.getByRole("region", { name: "Just happened" }).filter({ visible: true });
+  await just.getByRole("link", { name: "Log Pickleball" }).click();
+  await expect(page).toHaveURL(/\/write\?event=\d+/);
+  await expect(button(page, "Unlink Pickleball")).toBeVisible();
+  await editor(page).fill("Won two of three");
+  await button(page, "Save").click();
+
+  await expect(page).toHaveURL(/\/schedule$/);
+  await expect(page.getByRole("region", { name: "Just happened" })).toHaveCount(0);
+  await page.goto(plan);
+  await expect(page.getByRole("link", { name: /Won two of three/ }).filter({ visible: true })).toBeVisible();
 });

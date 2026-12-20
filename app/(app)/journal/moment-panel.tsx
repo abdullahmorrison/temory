@@ -24,6 +24,7 @@ export async function MomentPanel({ momentId, back }: { momentId: string; back: 
         activities={await activitiesForPicker()}
         closeHref={back}
         defaults={defaults}
+        event={moment.event}
       />
       <div className="mt-14 border-t border-line pt-6">
         <ConfirmDelete label="Delete this moment" warning="Delete this moment? This can't be undone." action={removeMoment.bind(null, moment.id, back)} />

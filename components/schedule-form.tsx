@@ -162,7 +162,9 @@ export function ScheduleForm({ action, kind, people, activities, places, closeHr
           const pc = personColor(p.color);
           return (
             <Chip key={id} label={p.name} onRemove={() => setOthers(others.filter((x) => x !== id))}>
-              <span className={`flex size-4.5 items-center justify-center rounded-full font-serif text-[0.4375rem] ${pc.fill} ${pc.ink}`}>{initials(p.name)}</span>
+              <span className={`flex size-4.5 items-center justify-center rounded-full font-serif text-[0.4375rem] ${pc.fill} ${pc.ink}`}>
+                {initials(p.name)}
+              </span>
               {firstName(p.name)}
             </Chip>
           );
@@ -418,7 +420,14 @@ function DateHeading({ date, today, onChange }: { date: string; today: string; o
   }, []);
   return (
     <div className="relative">
-      <button ref={button} type="button" onClick={() => setOpen(!open)} aria-expanded={open} disabled={!date} className={`${headingButton} ${open ? "underline" : ""}`}>
+      <button
+        ref={button}
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        disabled={!date}
+        className={`${headingButton} ${open ? "underline" : ""}`}
+      >
         {date ? longDate(date) : " "}
       </button>
       {open && (
@@ -446,7 +455,13 @@ function TimeHeading({ time, now, onChange }: { time: string; now: string; onCha
   }, []);
   return (
     <div className="relative flex items-baseline gap-1">
-      <button ref={button} type="button" onClick={() => setOpen(!open)} aria-expanded={open} className={`${headingButton} text-muted ${open ? "text-ink underline" : ""}`}>
+      <button
+        ref={button}
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        className={`${headingButton} text-muted ${open ? "text-ink underline" : ""}`}
+      >
         {time ? timeLabel(time) : "All day"}
       </button>
       {time && (

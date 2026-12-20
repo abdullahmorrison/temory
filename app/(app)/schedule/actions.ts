@@ -1,11 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import {
-  createScheduleItem,
-  deleteScheduleItem,
-  updateScheduleItem,
-} from "@/lib/schedule";
+import { createScheduleItem, deleteScheduleItem, updateScheduleItem } from "@/lib/schedule";
 import { signedIn } from "@/lib/session";
 
 // done is where to go once the form has saved.
@@ -36,10 +32,7 @@ function message(e: unknown) {
   return e instanceof Error ? e.message : "Something went wrong. Try again.";
 }
 
-export async function addScheduleItem(
-  _prev: ScheduleFormState,
-  form: FormData,
-): Promise<ScheduleFormState> {
+export async function addScheduleItem(_prev: ScheduleFormState, form: FormData): Promise<ScheduleFormState> {
   const my = await signedIn();
   let id: number;
   try {
@@ -50,11 +43,7 @@ export async function addScheduleItem(
   return done(`/schedule/${id}`);
 }
 
-export async function editScheduleItem(
-  id: number,
-  _prev: ScheduleFormState,
-  form: FormData,
-): Promise<ScheduleFormState> {
+export async function editScheduleItem(id: number, _prev: ScheduleFormState, form: FormData): Promise<ScheduleFormState> {
   const my = await signedIn();
   try {
     updateScheduleItem(my, id, read(form));

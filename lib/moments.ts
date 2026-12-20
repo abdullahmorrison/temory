@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
-import { activities, entries, entryActivities, entryPeople, people } from "@/db/schema";
+import { activities, entries, entryActivities, entryPeople, people, scheduleItems } from "@/db/schema";
 import type { Db, UserDb } from "@/lib/db";
 import { dayHeading, isDate, isTime, monthLabel } from "@/lib/dates";
 import { mentionedActivityIds, mentionedIds } from "@/lib/mentions";
@@ -13,6 +13,8 @@ export type MomentInput = {
   viaMention?: number[];
   activityIds?: number[];
   activityViaMention?: number[];
+  /** The event on your schedule it was logged from. */
+  eventId?: number | null;
 };
 export type Moment = Awaited<ReturnType<typeof listMoments>>[number];
 
@@ -35,7 +37,10 @@ function clean({ db, userId }: UserDb, input: MomentInput) {
     if (found.length !== activityIds.length) throw new Error("An activity you picked no longer exists.");
   }
   const activityViaMention = (input.activityViaMention ?? []).filter((id) => activityIds.includes(id));
-  return { values: { body, date: input.date, time }, links: { personIds, viaMention, activityIds, activityViaMention } };
+  const eventId = input.eventId || null;
+  if (eventId && !db.select({ id: scheduleItems.id }).from(scheduleItems).where(and(eq(scheduleItems.id, eventId), eq(scheduleItems.userId, userId))).get())
+    throw new Error("The event this was logged from no longer exists.");
+  return { values: { body, date: input.date, time, eventId }, links: { personIds, viaMention, activityIds, activityViaMention } };
 }
 
 type Links = ReturnType<typeof clean>["links"];
@@ -85,20 +90,29 @@ export function deleteMoment({ db, userId }: UserDb, id: number) {
 
 /**
  * Every moment, newest first (on a day, those without a time come after the timed ones), with the people and activities in it, and everyone and everything its
- * text mentions (which may not be in it any more). Narrow it to one moment, or to one person's or activity's moments.
+ * text mentions (which may not be in it any more). Narrow it to one moment, or to one person's, activity's or event's moments.
  */
-export function listMoments({ db, userId }: UserDb, where?: { id?: number; personId?: number; activityId?: number }) {
+export function listMoments({ db, userId }: UserDb, where?: { id?: number; personId?: number; activityId?: number; eventId?: number }) {
   const withPerson = (personId: number) =>
     inArray(entries.id, db.select({ id: entryPeople.entryId }).from(entryPeople).where(eq(entryPeople.personId, personId)));
   const withActivity = (activityId: number) =>
     inArray(entries.id, db.select({ id: entryActivities.entryId }).from(entryActivities).where(eq(entryActivities.activityId, activityId)));
   const rows = db
-    .select()
+    .select({ id: entries.id, body: entries.body, date: entries.date, time: entries.time, eventId: entries.eventId, eventTitle: scheduleItems.title })
     .from(entries)
+    .leftJoin(scheduleItems, eq(scheduleItems.id, entries.eventId))
     .where(
       and(
         eq(entries.userId, userId),
-        where?.id ? eq(entries.id, where.id) : where?.personId ? withPerson(where.personId) : where?.activityId ? withActivity(where.activityId) : undefined,
+        where?.id
+          ? eq(entries.id, where.id)
+          : where?.personId
+            ? withPerson(where.personId)
+            : where?.activityId
+              ? withActivity(where.activityId)
+              : where?.eventId
+                ? eq(entries.eventId, where.eventId)
+                : undefined,
       ),
     )
     .orderBy(desc(entries.date), desc(entries.time), desc(entries.id)) // SQLite sorts empty times last when descending
@@ -147,6 +161,7 @@ export function listMoments({ db, userId }: UserDb, where?: { id?: number; perso
       body: r.body,
       date: r.date,
       time: r.time ?? "",
+      event: r.eventId && r.eventTitle !== null ? { id: r.eventId, title: r.eventTitle } : null,
       people: links.filter((l) => l.entryId === r.id).map(({ id, name, color, viaMention }) => ({ id, name, color, viaMention })),
       activities: doing.filter((a) => a.entryId === r.id).map(({ id, name, icon, viaMention }) => ({ id, name, icon, viaMention })),
       mentioned: mentionable.filter((p) => ids.includes(p.id)),
@@ -169,6 +184,7 @@ export function formDefaults(moment: Moment) {
     viaMention: moment.people.filter((p) => p.viaMention).map((p) => p.id),
     activityIds: moment.activities.map((a) => a.id),
     activityViaMention: moment.activities.filter((a) => a.viaMention).map((a) => a.id),
+    eventId: moment.event?.id ?? null,
   };
 }
 

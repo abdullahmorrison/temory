@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { type AnySQLiteColumn, index, integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 const createdAt = () => text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`);
 
@@ -53,8 +53,10 @@ export const entries = sqliteTable("entries", {
   body: text("body").notNull(),
   date: text("date").notNull(), // YYYY-MM-DD
   time: text("time"), // HH:MM on the writer's clock; empty when unknown, as for moments logged on a later day
+  // The event on your schedule this moment was logged from, if any.
+  eventId: integer("event_id").references((): AnySQLiteColumn => scheduleItems.id, { onDelete: "set null" }),
   createdAt: createdAt(),
-});
+}, (t) => [index("entries_event_id").on(t.eventId)]);
 
 // Who a moment is with. No rows means a solo moment.
 export const entryPeople = sqliteTable(

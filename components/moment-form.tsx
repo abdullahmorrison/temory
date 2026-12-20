@@ -1,6 +1,6 @@
 "use client";
 
-import { X } from "lucide-react";
+import { CalendarDays, X } from "lucide-react";
 import { useActionState, useCallback, useRef, useState, useSyncExternalStore } from "react";
 import type { MomentFormState } from "@/app/(app)/journal/actions";
 import { DatePicker } from "@/components/date-picker";
@@ -21,6 +21,10 @@ type Props = {
   activities: Activity[];
   defaults?: { body: string; date: string; time: string; personIds: number[]; viaMention: number[]; activityIds: number[]; activityViaMention: number[] };
   closeHref: string;
+  /** The event it's logged from, shown as "from …" and removable. */
+  event?: { id: number; title: string } | null;
+  /** Where saving returns to, when not the journal. */
+  back?: string;
 };
 
 type Picked = { chosen: number[]; linked: number[] };
@@ -32,7 +36,7 @@ const locked = (s: Picked, id: number): Picked => ({ ...s, linked: s.linked.filt
 
 const noSubscribe = () => () => {};
 
-export function MomentForm({ action, people, activities, defaults, closeHref }: Props) {
+export function MomentForm({ action, people, activities, defaults, closeHref, event: from, back }: Props) {
   const [state, formAction, pending] = useActionState(useCloseOnDone(action), {});
   // Today comes from the viewer's clock, so it's read in the browser, never at build time.
   const today = useSyncExternalStore(noSubscribe, localToday, () => "");
@@ -50,6 +54,7 @@ export function MomentForm({ action, people, activities, defaults, closeHref }: 
   // A Want to activity in this moment asks once whether it's something you do now; yes moves it to Doing on save.
   const [answered, setAnswered] = useState<number[]>([]);
   const [nowDoing, setNowDoing] = useState<number[]>([]);
+  const [event, setEvent] = useState(from ?? null);
   const asking = activities.find((a) => a.status === "want" && doing.chosen.includes(a.id) && !answered.includes(a.id));
 
   return (
@@ -90,6 +95,23 @@ export function MomentForm({ action, people, activities, defaults, closeHref }: 
           onLock={(id) => setDoing((d) => locked(d, id))}
         />
       </div>
+      {event && (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[0.8125rem]">
+          <span className="text-muted">from</span>
+          <button
+            type="button"
+            onClick={() => setEvent(null)}
+            aria-label={`Unlink ${event.title}`}
+            className="group flex items-center gap-1 rounded-md bg-surface px-2 py-0.5 font-medium transition-[filter] hover:brightness-95"
+          >
+            <CalendarDays size="0.875rem" />
+            {event.title}
+            <X size="0.75rem" className="opacity-50 group-hover:opacity-100" />
+          </button>
+          <input type="hidden" name="eventId" value={event.id} />
+        </div>
+      )}
+      {back && <input type="hidden" name="back" value={back} />}
       {asking && (
         <WantToPrompt
           name={asking.name}
@@ -121,7 +143,7 @@ export function MomentForm({ action, people, activities, defaults, closeHref }: 
         people={people}
         activities={activities}
         defaultValue={defaults?.body}
-        autoFocus={!defaults}
+        autoFocus={!defaults?.body}
         onMention={(p) => setWith((w) => mentioned(w, p.id))}
         onActivity={(a) => setDoing((d) => mentioned(d, a.id))}
         onChange={(body) => {

@@ -78,6 +78,13 @@
       "when": 1797630443704,
       "tag": "0010_schedule",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1797793712935,
+      "tag": "0011_moment_event",
+      "breakpoints": true
     }
   ]
 }

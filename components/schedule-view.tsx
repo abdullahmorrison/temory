@@ -1,15 +1,16 @@
 "use client";
 
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, MapPin, PartyPopper, Plus, Repeat as RepeatIcon, User, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, MapPin, PartyPopper, PenLine, Plus, Repeat as RepeatIcon, User, X } from "lucide-react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ActivityIcon } from "@/components/activity-icon";
 import { Faces } from "@/components/faces";
 import { PanelLink } from "@/components/nav-stack";
 import { SectionLabel } from "@/components/section-label";
-import { localToday, monthLabel, shiftMonth, timeLabel } from "@/lib/dates";
+import { localNow, localToday, monthLabel, shiftMonth, timeLabel } from "@/lib/dates";
 import { firstName, initials } from "@/lib/names";
-import { addDays, nextOccurrence, occurrences, repeatLabel, weekStart, type Repeat } from "@/lib/occurrences";
+import { addDays, justHappened, nextOccurrence, occurrences, relativeDay, repeatLabel, weekStart, type Repeat } from "@/lib/occurrences";
 import { personColor } from "@/lib/person-colors";
 
 export type ViewItem = {
@@ -22,6 +23,8 @@ export type ViewItem = {
   people: { id: number; name: string; color: number }[];
   activities: { id: number; name: string; icon: string }[];
   places: { id: number; title: string }[];
+  /** The days it was logged as a moment. */
+  logged: string[];
 };
 
 const LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
@@ -153,12 +156,21 @@ export function AddSheet({ date, onClose }: { date?: string; onClose: () => void
         <div className="mx-auto mb-5 h-1 w-9 rounded-full bg-line desk:hidden" />
         <div className="flex items-center justify-between">
           <h2 className="text-xl font-medium">Add to schedule</h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="hidden rounded-full p-1.5 text-muted transition-colors hover:bg-surface hover:text-ink desk:flex">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="hidden rounded-full p-1.5 text-muted transition-colors hover:bg-surface hover:text-ink desk:flex"
+          >
             <X size="1.25rem" />
           </button>
         </div>
         <div className="mt-5 flex flex-col gap-3">
-          <PanelLink href={href("plan")} onClick={onClose} className="flex items-center gap-4 rounded-2xl border border-line bg-raised p-4 transition-[filter] hover:brightness-97">
+          <PanelLink
+            href={href("plan")}
+            onClick={onClose}
+            className="flex items-center gap-4 rounded-2xl border border-line bg-raised p-4 transition-[filter] hover:brightness-97"
+          >
             <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-surface">
               <PartyPopper size="1.25rem" />
             </span>
@@ -167,7 +179,11 @@ export function AddSheet({ date, onClose }: { date?: string; onClose: () => void
               <span className="text-[0.8125rem] text-muted">Dinner, a trip, game night. You&apos;ll be there.</span>
             </span>
           </PanelLink>
-          <PanelLink href={href("theirs")} onClick={onClose} className="flex items-center gap-4 rounded-2xl bg-sage p-4 text-sage-ink transition-[filter] hover:brightness-97">
+          <PanelLink
+            href={href("theirs")}
+            onClick={onClose}
+            className="flex items-center gap-4 rounded-2xl bg-sage p-4 text-sage-ink transition-[filter] hover:brightness-97"
+          >
             <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-paper">
               <User size="1.25rem" />
             </span>
@@ -223,10 +239,20 @@ function Calendar({ items, today, picked, month, onToggle, onPick, onToday }: Ca
         )}
         {month ? (
           <div className="flex items-center gap-1">
-            <button type="button" onClick={() => setShownMonth(shiftMonth(shownMonth, -1))} aria-label="Previous month" className="rounded-full p-1 text-muted hover:bg-surface hover:text-ink">
+            <button
+              type="button"
+              onClick={() => setShownMonth(shiftMonth(shownMonth, -1))}
+              aria-label="Previous month"
+              className="rounded-full p-1 text-muted hover:bg-surface hover:text-ink"
+            >
               <ChevronLeft size="1rem" />
             </button>
-            <button type="button" onClick={() => setShownMonth(shiftMonth(shownMonth, 1))} aria-label="Next month" className="rounded-full p-1 text-muted hover:bg-surface hover:text-ink">
+            <button
+              type="button"
+              onClick={() => setShownMonth(shiftMonth(shownMonth, 1))}
+              aria-label="Next month"
+              className="rounded-full p-1 text-muted hover:bg-surface hover:text-ink"
+            >
               <ChevronRight size="1rem" />
             </button>
             <button
@@ -330,6 +356,8 @@ function DayList({ items, date, today }: { items: ViewItem[]; date: string; toda
 /** The rest of this week by day, then what's later, grouped by month. */
 function Upcoming({ items, today }: { items: ViewItem[]; today: string }) {
   const [adding, setAdding] = useState(false);
+  const now = useSyncExternalStore(noSubscribe, localNow, () => "");
+  const happened = justHappened(items, today, now);
   const weekEnd = addDays(weekStart(today), 6);
   const week: { date: string; items: ViewItem[] }[] = [];
   for (let d = today; d <= weekEnd; d = addDays(d, 1)) {
@@ -345,28 +373,35 @@ function Upcoming({ items, today }: { items: ViewItem[]; today: string }) {
   const months = new Map<string, typeof later>();
   for (const l of later) months.set(l.next.slice(0, 7), [...(months.get(l.next.slice(0, 7)) ?? []), l]);
 
+  const just = happened.length > 0 && <JustHappened list={happened} today={today} />;
   if (!week.length && !later.length) {
     return (
-      <div className="py-24 text-center">
-        <p className="font-serif text-[1.375rem]">Nothing coming up.</p>
-        <p className="mx-auto mt-1.5 max-w-80 text-[0.8125rem] text-muted">Your plans, and big days in other people&apos;s lives, show up here.</p>
-        <button type="button" onClick={() => setAdding(true)} className="mt-3 text-[0.8125rem] text-accent hover:underline">
-          Add to schedule
-        </button>
-        {adding && <AddSheet onClose={() => setAdding(false)} />}
-      </div>
+      <>
+        {just}
+        <div className="py-24 text-center">
+          <p className="font-serif text-[1.375rem]">Nothing coming up.</p>
+          <p className="mx-auto mt-1.5 max-w-80 text-[0.8125rem] text-muted">Your plans, and big days in other people&apos;s lives, show up here.</p>
+          <button type="button" onClick={() => setAdding(true)} className="mt-3 text-[0.8125rem] text-accent hover:underline">
+            Add to schedule
+          </button>
+          {adding && <AddSheet onClose={() => setAdding(false)} />}
+        </div>
+      </>
     );
   }
 
   return (
     <>
+      {just}
       {week.length > 0 && (
         <section aria-label="This week" className="flex flex-col gap-4">
           <SectionLabel>This week</SectionLabel>
           {week.map(({ date, items }) => (
             <div key={date} className="flex gap-3">
               <div className={`w-10 shrink-0 pt-2 text-center ${date === today ? "text-accent" : ""}`}>
-                <p className={`text-[0.625rem] font-medium tracking-[0.08em] uppercase ${date === today ? "" : "text-muted"}`}>{date === today ? "Today" : weekdayShort(date)}</p>
+                <p className={`text-[0.625rem] font-medium tracking-[0.08em] uppercase ${date === today ? "" : "text-muted"}`}>
+                  {date === today ? "Today" : weekdayShort(date)}
+                </p>
                 <p className="text-[1.375rem] leading-tight">{day(date)}</p>
               </div>
               <div className="flex min-w-0 flex-1 flex-col gap-2.5">
@@ -470,7 +505,9 @@ function LaterRow({ item, date }: { item: ViewItem; date: string }) {
       <span className="w-6 shrink-0 text-[0.9375rem]">{day(date)}</span>
       <span className="flex w-5 shrink-0 justify-center">
         {c ? (
-          <span className={`flex size-5 items-center justify-center rounded-full font-serif text-[0.5rem] ${c.fill} ${c.ink}`}>{initials(item.people[0].name)}</span>
+          <span className={`flex size-5 items-center justify-center rounded-full font-serif text-[0.5rem] ${c.fill} ${c.ink}`}>
+            {initials(item.people[0].name)}
+          </span>
         ) : (
           <span className="size-1.5 rounded-full bg-accent" />
         )}
@@ -489,5 +526,53 @@ function LaterRow({ item, date }: { item: ViewItem; date: string }) {
         )}
       </span>
     </ItemLink>
+  );
+}
+
+/** Plans that just happened, each with Log it, which opens the journal filled in from it. */
+function JustHappened({ list, today }: { list: { item: ViewItem; date: string }[]; today: string }) {
+  return (
+    <section aria-label="Just happened" className="mb-8 flex flex-col gap-3 border-b border-line pb-6">
+      <p className="flex items-center gap-1.5 text-[0.6875rem] font-medium tracking-[0.12em] text-accent uppercase">
+        <span className="size-1.5 rounded-full bg-current" />
+        Just happened
+      </p>
+      {list.map(({ item, date }) => {
+        const who = item.people[0];
+        const c = who ? personColor(who.color) : null;
+        const where = item.places[0]?.title ?? item.people.map((p) => firstName(p.name)).join(", ");
+        const when = `${relativeDay(date, today)}${item.time ? `, ${timeLabel(item.time)}` : ""}`;
+        return (
+          <div key={`${item.id}-${date}`} className="flex items-center gap-3">
+            <PanelLink
+              href={`/schedule/${item.id}`}
+              className="-mx-2 flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-1 transition-colors hover:bg-surface/60"
+            >
+              {who && c ? (
+                <span className={`flex size-6 shrink-0 items-center justify-center rounded-full font-serif text-[0.5625rem] ${c.fill} ${c.ink}`}>
+                  {initials(who.name)}
+                </span>
+              ) : (
+                <span className="flex size-6 shrink-0 items-center justify-center">
+                  <span className="size-1.5 rounded-full bg-accent" />
+                </span>
+              )}
+              <span className="flex min-w-0 flex-col">
+                <span className="truncate text-[0.9375rem] font-medium">{item.title}</span>
+                <span className="truncate text-xs text-muted">{where ? `${when} · ${where}` : when}</span>
+              </span>
+            </PanelLink>
+            <Link
+              href={`/write?event=${item.id}&date=${date}`}
+              aria-label={`Log ${item.title}`}
+              className="flex shrink-0 items-center gap-1.5 rounded-full bg-accent px-3.5 py-1.5 text-[0.8125rem] font-medium text-on-accent transition hover:brightness-110 active:scale-[0.98]"
+            >
+              <PenLine size="0.875rem" />
+              Log it
+            </Link>
+          </div>
+        );
+      })}
+    </section>
   );
 }
