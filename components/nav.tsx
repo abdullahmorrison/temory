@@ -1,14 +1,6 @@
 "use client";
 
-import {
-  BookOpen,
-  CalendarDays,
-  MapPin,
-  PartyPopper,
-  PenLine,
-  Settings,
-  Users,
-} from "lucide-react";
+import { BookOpen, CalendarDays, MapPin, PartyPopper, PenLine, Settings, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
@@ -26,8 +18,7 @@ const TABS = [
 // The path isn't known while prerendering routes like /people/[id], so anything that reads it sits
 // in Suspense. The fallback renders the same links with nothing highlighted, so nothing shifts.
 type Path = string | null;
-const isActive = (path: Path, href: string) =>
-  path !== null && (path === href || path.startsWith(`${href}/`));
+const isActive = (path: Path, href: string) => path !== null && (path === href || path.startsWith(`${href}/`));
 
 function WithPath({ render }: { render: (path: Path) => React.ReactNode }) {
   return (
@@ -54,26 +45,16 @@ export function LogButton({ className = "" }: { className?: string }) {
 }
 
 // Form screens have their own submit button, so the floating one would compete with it.
-const FORM_ROUTES = [
-  /^\/write$/,
-  /^\/journal\/\d+\/edit$/,
-  /^\/people\/new$/,
-  /^\/people\/\d+\/edit$/,
-  /^\/places\/new$/,
-  /^\/places\/\d+\/edit$/,
-  /^\/schedule\/new$/,
-  /^\/schedule\/\d+\/edit$/,
-];
-// The Places map, where a place's sheet takes the button's spot.
-const NO_LOG_BUTTON = [...FORM_ROUTES, /^\/places$/];
+const FORM_ROUTES = [/^\/write$/, /^\/journal\/\d+\/edit$/, /^\/people\/new$/, /^\/people\/\d+\/edit$/, /^\/places\/new$/, /^\/places\/\d+\/edit$/, /^\/schedule\/new$/, /^\/schedule\/\d+\/edit$/];
+// The Places map, where a place's sheet takes the button's spot, and Schedule, which has its own Add.
+const NO_LOG_BUTTON = [...FORM_ROUTES, /^\/places$/, /^\/schedule$/];
 
-/** Phones: floating Log a moment button above the tab bar, hidden on form screens and the Places map. */
+/** Phones: floating Log a moment button above the tab bar, hidden on form screens, the Places map and Schedule. */
 export function FloatingLogButton() {
   return (
     <WithPath
       render={(path) =>
-        path === null ||
-        NO_LOG_BUTTON.some((route) => route.test(path)) ? null : (
+        path === null || NO_LOG_BUTTON.some((route) => route.test(path)) ? null : (
           <LogButton className="fixed right-4 bottom-[calc(max(env(safe-area-inset-bottom),12px)+76px)] z-20 desk:hidden" />
         )
       }
@@ -114,10 +95,7 @@ function TabBarLinks({ path }: { path: Path }) {
 export function Sidebar() {
   return (
     <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-6 border-r border-line px-5 py-7 desk:flex">
-      <LevelLink
-        href="/"
-        className="flex items-center gap-2 text-[1.0625rem] font-medium"
-      >
+      <LevelLink href="/" className="flex items-center gap-2 text-[1.0625rem] font-medium">
         <span aria-hidden="true">
           <TemoryMark size={24} />
         </span>
@@ -137,32 +115,14 @@ function SidebarLinks({ path }: { path: Path }) {
       {TABS.map((tab) => (
         <SidebarLink key={tab.href} {...tab} on={isActive(path, tab.href)} />
       ))}
-      <SidebarLink
-        href="/settings"
-        label="Settings"
-        Icon={Settings}
-        on={isActive(path, "/settings")}
-        className="mt-auto"
-      />
+      <SidebarLink href="/settings" label="Settings" Icon={Settings} on={isActive(path, "/settings")} className="mt-auto" />
     </>
   );
 }
 
-type SidebarLinkProps = {
-  href: string;
-  label: string;
-  Icon: typeof Users;
-  on: boolean;
-  className?: string;
-};
+type SidebarLinkProps = { href: string; label: string; Icon: typeof Users; on: boolean; className?: string };
 
-function SidebarLink({
-  href,
-  label,
-  Icon,
-  on,
-  className = "",
-}: SidebarLinkProps) {
+function SidebarLink({ href, label, Icon, on, className = "" }: SidebarLinkProps) {
   return (
     <LevelLink
       href={href}

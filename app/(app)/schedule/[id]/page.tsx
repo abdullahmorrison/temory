@@ -1,151 +1,127 @@
-import { ChevronRight, MapPin } from "lucide-react";
+import { ChevronLeft, MapPin, Repeat as RepeatIcon } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { ActivityIcon } from "@/components/activity-icon";
-import { BackLink } from "@/components/back-link";
-import { EmojiBadge } from "@/components/emoji-badge";
+import { CloseLink } from "@/components/nav-stack";
 import { Panel } from "@/components/panel";
-import { SectionLabel } from "@/components/section-label";
-import { longDate, timeLabel } from "@/lib/dates";
+import { DateLine, RelativeDay } from "@/components/schedule-when";
 import { firstName, initials } from "@/lib/names";
-import { REPEAT_LABELS } from "@/lib/occurrences";
+import { repeatLabel } from "@/lib/occurrences";
 import { personColor } from "@/lib/person-colors";
 import type { ScheduleItem } from "@/lib/schedule";
-import { tierLabel } from "@/lib/tiers";
 import { itemFromParams } from "./data";
 
-/** "Saturday, December 20 · 2:00 PM · Every week" */
-function when(item: ScheduleItem) {
-  return [
-    longDate(item.date),
-    item.time ? timeLabel(item.time) : "All day",
-    item.repeat === "never" ? "" : REPEAT_LABELS[item.repeat],
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
+const chip = "flex items-center gap-1.5 rounded-full bg-surface px-2.5 py-1 text-[0.8125rem] font-medium transition-[filter] hover:brightness-95";
 
-function PersonRow({ person: p }: { person: ScheduleItem["people"][number] }) {
-  const c = personColor(p.color);
+/** Who else, what, where and how it repeats, each linking to its own page. */
+function Chips({ item, people }: { item: ScheduleItem; people: ScheduleItem["people"] }) {
+  const repeat = repeatLabel(item);
+  if (!people.length && !item.activities.length && !item.places.length && !repeat) return null;
   return (
-    <Link
-      href={`/people/${p.id}`}
-      className="-mx-2 flex items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-surface/60"
-    >
-      <span
-        className={`relative flex size-10 shrink-0 items-center justify-center rounded-full font-serif text-[0.9375rem] ring-2 ring-halo ${c.fill} ${c.ink}`}
-      >
-        {initials(p.name)}
-        <EmojiBadge emoji={p.emoji} />
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-[0.9375rem]">{p.name}</span>
-        <span className="text-xs text-muted">{tierLabel(p.closeness)}</span>
-      </span>
-      <ChevronRight size="1.125rem" className="shrink-0 text-muted" />
-    </Link>
+    <div className="mt-3 flex flex-wrap gap-1.5">
+      {people.map((p) => {
+        const c = personColor(p.color);
+        return (
+          <Link key={p.id} href={`/people/${p.id}`} className={chip}>
+            <span className={`flex size-4.5 items-center justify-center rounded-full font-serif text-[0.4375rem] ${c.fill} ${c.ink}`}>{initials(p.name)}</span>
+            {firstName(p.name)}
+          </Link>
+        );
+      })}
+      {item.activities.map((a) => (
+        <Link key={a.id} href={`/activities/${a.id}`} className={chip}>
+          <ActivityIcon icon={a.icon} size="0.875rem" />
+          {a.name}
+        </Link>
+      ))}
+      {item.places.map((p) => (
+        <Link key={p.id} href={`/places?place=${p.id}`} className={chip}>
+          <MapPin size="0.875rem" />
+          {p.title}
+        </Link>
+      ))}
+      {repeat && (
+        <span className={chip}>
+          <RepeatIcon size="0.875rem" />
+          {repeat}
+        </span>
+      )}
+    </div>
   );
 }
 
-function Chip({ href, children }: { href: string; children: React.ReactNode }) {
+function Notes({ notes }: { notes: string }) {
+  return notes ? <p className="mt-6 font-serif text-[1.0625rem] leading-[1.85] whitespace-pre-line">{notes}</p> : null;
+}
+
+function Eyebrow({ className, children }: { className: string; children: React.ReactNode }) {
   return (
-    <Link
-      href={href}
-      className="flex items-center gap-1.5 rounded-md bg-surface px-2.5 py-1 text-[0.8125rem] font-medium transition-[filter] hover:brightness-95"
-    >
+    <p className={`flex items-center gap-1.5 text-[0.6875rem] font-medium tracking-[0.12em] uppercase ${className}`}>
+      <span className="size-1.5 rounded-full bg-current" />
       {children}
-    </Link>
+    </p>
+  );
+}
+
+/** Back on phones, ✕ in the desktop panel, and Edit. */
+function Top({ id, className = "text-muted" }: { id: number; className?: string }) {
+  return (
+    <div className="flex items-center justify-between desk:pr-10">
+      <CloseLink href="/schedule" aria-label="Back to schedule" className={`-ml-1.5 rounded-full p-1.5 transition-colors hover:bg-surface/60 desk:hidden ${className}`}>
+        <ChevronLeft size="1.375rem" />
+      </CloseLink>
+      <Link href={`/schedule/${id}/edit`} className={`rounded-full px-3 py-1 text-sm transition-colors hover:bg-surface/60 desk:-ml-3 ${className}`}>
+        Edit
+      </Link>
+    </div>
   );
 }
 
 async function Item({ params }: { params: Promise<{ id: string }> }) {
   const item = await itemFromParams(params);
-  const edit = `/schedule/${item.id}/edit`;
-  const [whose, ...others] =
-    item.kind === "theirs" ? item.people : [undefined, ...item.people];
-  const c = whose ? personColor(whose.color) : null;
+  const [whose, ...others] = item.people;
+
+  if (item.kind === "plan" || !whose) {
+    return (
+      <Panel close={{ href: "/schedule", label: "Close" }}>
+        <Top id={item.id} />
+        <Eyebrow className="mt-6 text-accent">
+          Plan
+          <RelativeDay item={item} />
+        </Eyebrow>
+        <div className="mt-1.5">
+          <DateLine item={item} />
+        </div>
+        <Chips item={item} people={item.people} />
+        <Notes notes={item.notes} />
+      </Panel>
+    );
+  }
+
+  const c = personColor(whose.color);
   return (
     <Panel close={{ href: "/schedule", label: "Close" }}>
-      <div className="flex items-center justify-between desk:-ml-3 desk:pr-10">
-        <BackLink href="/schedule" label="Back to schedule" />
-        <Link
-          href={edit}
-          className="rounded-full px-3 py-1 text-sm text-muted transition-colors hover:bg-surface hover:text-ink"
-        >
-          Edit
-        </Link>
-      </div>
-
-      <p
-        className={`mt-6 text-[0.6875rem] font-medium tracking-[0.12em] uppercase ${c ? c.ink : "text-accent"}`}
-      >
-        {whose ? `In ${firstName(whose.name)}'s life` : "Something I'm doing"}
-      </p>
-      <h1 className="mt-1 text-[1.75rem] font-medium desk:text-2xl">
-        {item.title}
-      </h1>
-      <p className="mt-1 font-serif text-[1.0625rem] text-muted italic">
-        {when(item)}
-      </p>
-
-      {whose && (
-        <section className="mt-8 flex flex-col gap-2.5">
-          <SectionLabel>Whose</SectionLabel>
-          <PersonRow person={whose} />
-        </section>
-      )}
-
-      {others.length > 0 && (
-        <section className="mt-8 flex flex-col gap-2.5">
-          <SectionLabel>{whose ? "Also" : "With"}</SectionLabel>
-          <ul className="flex flex-col">
-            {others.map(
-              (p) =>
-                p && (
-                  <li key={p.id}>
-                    <PersonRow person={p} />
-                  </li>
-                ),
-            )}
-          </ul>
-        </section>
-      )}
-
-      {(item.activities.length > 0 || item.places.length > 0) && (
-        <section className="mt-8 flex flex-col gap-2.5">
-          <SectionLabel>Doing &amp; where</SectionLabel>
-          <div className="flex flex-wrap gap-1.5">
-            {item.activities.map((a) => (
-              <Chip key={a.id} href={`/activities/${a.id}`}>
-                <ActivityIcon icon={a.icon} size="0.875rem" />
-                {a.name}
-              </Chip>
-            ))}
-            {item.places.map((p) => (
-              <Chip key={p.id} href={`/places?place=${p.id}`}>
-                <MapPin size="0.875rem" />
-                {p.title}
-              </Chip>
-            ))}
+      <div className={`-mx-7 -mt-12 px-7 pt-12 pb-6 desk:-mx-9 desk:-mt-8 desk:px-9 desk:pt-8 ${c.fill} ${c.ink}`}>
+        <Top id={item.id} className={c.ink} />
+        <Eyebrow className="mt-5">
+          In someone&apos;s life
+        </Eyebrow>
+        <div className="mt-4 flex items-center gap-4">
+          <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-paper font-serif text-xl">{initials(whose.name)}</span>
+          <div className="flex flex-col">
+            <span className="text-xl font-medium">{whose.name}</span>
+            <Link href={`/people/${whose.id}`} className="text-[0.8125rem] opacity-85 hover:underline">
+              See profile
+            </Link>
           </div>
-        </section>
-      )}
-
-      <section className="mt-10 flex flex-col gap-2.5">
-        <SectionLabel>Notes</SectionLabel>
-        {item.notes ? (
-          <p className="font-serif text-[1.0625rem] leading-[1.6875rem] whitespace-pre-line">
-            {item.notes}
-          </p>
-        ) : (
-          <Link
-            href={edit}
-            className="font-serif text-[1.0625rem] text-muted/70 hover:text-muted"
-          >
-            Add notes…
-          </Link>
-        )}
-      </section>
+        </div>
+        <h1 className="mt-4 font-serif text-[1.875rem] leading-tight">{item.title}</h1>
+      </div>
+      <div className="mt-6">
+        <DateLine item={item} />
+      </div>
+      <Chips item={item} people={others} />
+      <Notes notes={item.notes} />
     </Panel>
   );
 }

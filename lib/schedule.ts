@@ -14,6 +14,7 @@ import { isDate, isTime } from "@/lib/dates";
 import { personEmoji, withType } from "@/lib/people";
 import { placeTitle } from "@/lib/places";
 import {
+  firstSentence,
   REPEATS,
   SCHEDULE_KINDS,
   type Repeat,
@@ -24,7 +25,8 @@ type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 export type ScheduleInput = {
   kind: string;
-  title: string;
+  /** Something in someone's life only; a plan is named by the first sentence of its notes. */
+  title?: string;
   date: string;
   time?: string;
   repeat?: string;
@@ -59,11 +61,10 @@ function clean({ db, userId }: UserDb, input: ScheduleInput) {
   if (!SCHEDULE_KINDS.includes(input.kind as ScheduleKind))
     throw new Error("Unknown kind of item.");
   const kind = input.kind as ScheduleKind;
-  const title = input.title.trim();
-  if (!title)
-    throw new Error(
-      kind === "plan" ? "Your plan needs a name." : "Say what's happening.",
-    );
+  // A plan is written like a journal entry, and its first sentence names it; something in someone's life has a title and notes.
+  const notes = (input.notes ?? "").trim();
+  const title = kind === "plan" ? firstSentence(notes) : (input.title ?? "").trim();
+  if (!title) throw new Error(kind === "plan" ? "Write what the plan is." : "Say what's happening.");
   if (!isDate(input.date)) throw new Error("Pick a date.");
   const time = input.time?.trim() || null;
   if (time && !isTime(time)) throw new Error("That time isn't valid.");
@@ -90,7 +91,7 @@ function clean({ db, userId }: UserDb, input: ScheduleInput) {
       date: input.date,
       time,
       repeat,
-      notes: (input.notes ?? "").trim(),
+      notes,
     },
     personIds,
     activityIds,

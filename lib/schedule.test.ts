@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createActivity, deleteActivity } from "./activities";
 import { createPerson, deletePerson } from "./people";
 import { createPlace } from "./places";
-import { nextOccurrence, occurrences } from "./occurrences";
+import { firstSentence, nextOccurrence, occurrences, relativeDay, weekStart } from "./occurrences";
 import {
   createScheduleItem,
   deleteScheduleItem,
@@ -13,7 +13,7 @@ import {
 import { account, otherAccount } from "./test-account";
 
 describe("createScheduleItem", () => {
-  it("keeps a plan with who, what and where", () => {
+  it("keeps a plan with who, what and where, named by its first sentence", () => {
     const my = account();
     const sam = createPerson(my, { name: "Sam" });
     const chess = createActivity(my, { name: "Chess", icon: "dices" });
@@ -25,10 +25,9 @@ describe("createScheduleItem", () => {
     });
     const item = createScheduleItem(my, {
       kind: "plan",
-      title: " Chess in the park ",
+      notes: " Chess in the park. Bring the board. ",
       date: "2026-12-20",
       time: "14:00",
-      notes: " bring the board ",
       personIds: [sam.id],
       activityIds: [chess.id],
       placeIds: [park.id],
@@ -39,7 +38,7 @@ describe("createScheduleItem", () => {
       date: "2026-12-20",
       time: "14:00",
       repeat: "never",
-      notes: "bring the board",
+      notes: "Chess in the park. Bring the board.",
       people: [{ name: "Sam" }],
       activities: [{ name: "Chess" }],
       places: [{ title: "The park" }],
@@ -66,19 +65,19 @@ describe("createScheduleItem", () => {
   it("rejects what can't be saved", () => {
     const my = account();
     expect(() =>
-      createScheduleItem(my, { kind: "plan", title: " ", date: "2026-12-20" }),
-    ).toThrow("needs a name");
+      createScheduleItem(my, { kind: "plan", notes: " ", date: "2026-12-20" }),
+    ).toThrow("Write what the plan is");
     expect(() =>
       createScheduleItem(my, {
         kind: "plan",
-        title: "Brunch",
+        notes: "Brunch",
         date: "2026-02-30",
       }),
     ).toThrow("Pick a date");
     expect(() =>
       createScheduleItem(my, {
         kind: "plan",
-        title: "Brunch",
+        notes: "Brunch",
         date: "2026-12-20",
         time: "25:00",
       }),
@@ -86,7 +85,7 @@ describe("createScheduleItem", () => {
     expect(() =>
       createScheduleItem(my, {
         kind: "plan",
-        title: "Brunch",
+        notes: "Brunch",
         date: "2026-12-20",
         repeat: "daily",
       }),
@@ -108,7 +107,7 @@ describe("createScheduleItem", () => {
     expect(() =>
       createScheduleItem(my, {
         kind: "plan",
-        title: "Brunch",
+        notes: "Brunch",
         date: "2026-12-20",
         personIds: [sam.id],
       }),
@@ -116,7 +115,7 @@ describe("createScheduleItem", () => {
     expect(() =>
       createScheduleItem(my, {
         kind: "plan",
-        title: "Brunch",
+        notes: "Brunch",
         date: "2026-12-20",
         activityIds: [chess.id],
       }),
@@ -124,7 +123,7 @@ describe("createScheduleItem", () => {
     expect(() =>
       createScheduleItem(my, {
         kind: "plan",
-        title: "Brunch",
+        notes: "Brunch",
         date: "2026-12-20",
         placeIds: [999],
       }),
@@ -140,13 +139,13 @@ describe("updateScheduleItem", () => {
     );
     const item = createScheduleItem(my, {
       kind: "plan",
-      title: "Brunch",
+      notes: "Brunch",
       date: "2026-12-20",
       personIds: [sam.id],
     });
     updateScheduleItem(my, item.id, {
       kind: "plan",
-      title: "Late brunch",
+      notes: "Late brunch",
       date: "2026-12-21",
       time: "",
       personIds: [priya.id],
@@ -163,13 +162,13 @@ describe("updateScheduleItem", () => {
     const my = account();
     const item = createScheduleItem(otherAccount(my), {
       kind: "plan",
-      title: "Brunch",
+      notes: "Brunch",
       date: "2026-12-20",
     });
     expect(() =>
       updateScheduleItem(my, item.id, {
         kind: "plan",
-        title: "Mine now",
+        notes: "Mine now",
         date: "2026-12-20",
       }),
     ).toThrow("no longer exists");
@@ -183,13 +182,13 @@ describe("listSchedule", () => {
     const chess = createActivity(my, { name: "Chess", icon: "dices" });
     createScheduleItem(my, {
       kind: "plan",
-      title: "Later",
+      notes: "Later",
       date: "2026-12-22",
       activityIds: [chess.id],
     });
     createScheduleItem(my, {
       kind: "plan",
-      title: "Evening",
+      notes: "Evening",
       date: "2026-12-20",
       time: "19:00",
     });
@@ -202,7 +201,7 @@ describe("listSchedule", () => {
     });
     createScheduleItem(otherAccount(my), {
       kind: "plan",
-      title: "Not mine",
+      notes: "Not mine",
       date: "2026-12-19",
     });
     deleteActivity(my, chess.id);
@@ -217,7 +216,7 @@ describe("listSchedule", () => {
     const my = account();
     const item = createScheduleItem(my, {
       kind: "plan",
-      title: "Brunch",
+      notes: "Brunch",
       date: "2026-12-20",
     });
     deleteScheduleItem(my, item.id);
@@ -298,5 +297,23 @@ describe("nextOccurrence", () => {
     expect(
       nextOccurrence({ date: "2026-12-01", repeat: "never" }, "2026-12-18"),
     ).toBeUndefined();
+  });
+});
+
+describe("firstSentence", () => {
+  it("names a plan by its first sentence or line", () => {
+    expect(firstSentence("Pickleball with Jordan. He's bringing paddles.")).toBe("Pickleball with Jordan");
+    expect(firstSentence("Dinner at Nami\nTable's under Sam")).toBe("Dinner at Nami");
+    expect(firstSentence("  Game night  ")).toBe("Game night");
+  });
+});
+
+describe("weekStart and relativeDay", () => {
+  it("starts weeks on Monday and says how far a day is", () => {
+    expect(weekStart("2026-12-20")).toBe("2026-12-14");
+    expect(weekStart("2026-12-14")).toBe("2026-12-14");
+    expect(relativeDay("2026-12-26", "2026-12-20")).toBe("In 6 days");
+    expect(relativeDay("2026-12-21", "2026-12-20")).toBe("Tomorrow");
+    expect(relativeDay("2026-12-17", "2026-12-20")).toBe("3 days ago");
   });
 });

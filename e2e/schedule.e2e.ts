@@ -1,98 +1,83 @@
-import {
-  addActivity,
-  addPerson,
-  confirmDelete,
-  expect,
-  field,
-  follow,
-  link,
-  test,
-} from "./helpers";
+import type { Page } from "@playwright/test";
+import { addActivity, addPerson, confirmDelete, expect, follow, link, test } from "./helpers";
 
-test("a plan with someone and an activity shows this week and opens", async ({
-  page,
-}) => {
+const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name, exact: typeof name === "string" }).filter({ visible: true }).first();
+const dialog = (page: Page, name: string) => page.getByRole("dialog", { name });
+
+/** Opens the Add sheet from the schedule's header and picks a kind. */
+async function startAdding(page: Page, kind: "Something I'm doing" | "Something in someone's life") {
+  await page.goto("/schedule");
+  await button(page, "Add to schedule").click();
+  await dialog(page, "Add to schedule").getByRole("link", { name: new RegExp(kind) }).click();
+  await expect(page).toHaveURL(/\/schedule\/new\?kind=/);
+}
+
+/** Picks from a toolbar sheet, then closes it. */
+async function pick(page: Page, tool: string, sheet: string, name: string | RegExp) {
+  await button(page, tool).click();
+  await dialog(page, sheet).getByRole("checkbox", { name }).click();
+  if (await dialog(page, sheet).isVisible()) await dialog(page, sheet).getByRole("button", { name: "Done" }).click();
+}
+
+test("a plan is written like a journal entry, with who and what, and shows this week", async ({ page }) => {
   await addPerson(page, "Sam");
   await addActivity(page, "Chess");
-  await page.goto("/schedule");
-  await follow(page, "Add to schedule", "/schedule/new");
-  await follow(page, /Something I'm doing/, "/schedule/new?kind=plan");
-  await field(page, "What's the plan?").fill("Chess night");
-  await page.getByRole("button", { name: "someone" }).click();
-  await page.keyboard.type("Sam");
-  await page.keyboard.press("Enter");
-  await page.getByRole("button", { name: "activity" }).click();
-  await page.keyboard.type("Chess");
-  await page.keyboard.press("Enter");
-  await page.getByRole("button", { name: "Add to schedule" }).click();
+  await startAdding(page, "Something I'm doing");
+  await page.getByRole("textbox", { name: "What's the plan?" }).fill("Chess night. Sam brings the board.");
+  await pick(page, "Who", "Who's coming", "Sam");
+  await pick(page, "Doing", "Doing", "Chess");
+  await button(page, "Save").click();
   await expect(page).toHaveURL(/\/schedule\/\d+$/);
-  await expect(
-    page.getByRole("heading", { name: "Chess night" }),
-  ).toBeVisible();
-  await expect(link(page, /Sam Acquaintance/)).toBeVisible();
-  await expect(link(page, /^Chess$/)).toBeVisible();
+  await expect(page.getByText("Chess night. Sam brings the board.").filter({ visible: true })).toBeVisible();
+  await expect(link(page, "SA Sam")).toBeVisible();
+  await expect(link(page, "Chess")).toBeVisible();
 
   await page.goto("/schedule");
-  const week = page.getByRole("region", { name: "This week" });
-  await expect(week.getByText("Today")).toBeVisible();
-  await expect(week.getByRole("link", { name: /Chess night/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "This week" }).getByRole("link", { name: /Chess night/ })).toBeVisible();
 });
 
-test("something in someone's life needs whose it is and shows their name", async ({
-  page,
-}) => {
+test("something in someone's life needs whose it is and opens in their colour", async ({ page }) => {
   await addPerson(page, "Priya");
-  await page.goto("/schedule/new?kind=theirs");
-  await field(page, "What's happening?").fill("Job interview");
-  await page.getByRole("button", { name: "Add to schedule" }).click();
-  await expect(
-    page.getByText("Whose life is it in? Add someone."),
-  ).toBeVisible();
+  await startAdding(page, "Something in someone's life");
+  await dialog(page, "Whose life is it in?").getByRole("button", { name: "Done" }).click();
+  await page.getByPlaceholder("What's happening?").fill("Job interview");
+  await button(page, "Save").click();
+  await expect(page.getByText("Whose life is it in? Add someone.")).toBeVisible();
 
-  await page.getByRole("button", { name: "someone" }).click();
-  await page.keyboard.type("Priya");
-  await page.keyboard.press("Enter");
-  await page.getByRole("button", { name: "Add to schedule" }).click();
+  await button(page, "Whose life is it in?").click();
+  await dialog(page, "Whose life is it in?").getByRole("checkbox", { name: "Priya" }).click();
+  await button(page, "Save").click();
   await expect(page).toHaveURL(/\/schedule\/\d+$/);
-  await expect(
-    page.getByRole("paragraph").filter({ hasText: "In Priya's life" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Job interview" })).toBeVisible();
+  await expect(link(page, "See profile")).toBeVisible();
 });
 
-test("an item can be edited and deleted", async ({ page }) => {
-  await page.goto("/schedule/new?kind=plan");
-  await field(page, "What's the plan?").fill("Brunch");
-  await page.getByRole("radio", { name: "Every week" }).click();
-  await page.getByRole("button", { name: "Add to schedule" }).click();
+test("an item can repeat, be edited and be deleted", async ({ page }) => {
+  await startAdding(page, "Something I'm doing");
+  await page.getByRole("textbox", { name: "What's the plan?" }).fill("Brunch");
+  await pick(page, "Repeats", "Repeats", /^Every \w+day$/);
+  await button(page, "Save").click();
   await expect(page).toHaveURL(/\/schedule\/\d+$/);
   const brunch = new URL(page.url()).pathname;
-  await expect(page.getByText(/All day · Every week/)).toBeVisible();
+  await expect(page.getByText(/^Every \w+day$/).filter({ visible: true })).toHaveCount(2); // the card and the chip
 
   await follow(page, "Edit", `${brunch}/edit`);
-  await field(page, "What's the plan?").fill("Late brunch");
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("textbox", { name: "What's the plan?" }).fill("Late brunch");
+  await button(page, "Save").click();
   await expect(page).toHaveURL(brunch);
-  await expect(
-    page.getByRole("heading", { name: "Late brunch" }),
-  ).toBeVisible();
+  await expect(page.getByText("Late brunch").filter({ visible: true }).first()).toBeVisible();
 
   await follow(page, "Edit", `${brunch}/edit`);
   await confirmDelete(page, "Delete Late brunch");
   await expect(page).toHaveURL("/schedule");
   await expect(link(page, /Late brunch/)).toHaveCount(0);
-  await expect(
-    page.getByText("Nothing planned yet.").filter({ visible: true }),
-  ).toBeVisible();
+  await expect(page.getByText("Nothing coming up.").filter({ visible: true })).toBeVisible();
 });
 
-test("picking a day on the calendar shows just that day", async ({ page }) => {
+test("a day picked on the calendar can be added to", async ({ page }) => {
   await page.goto("/schedule");
-  const today = page.locator("[aria-current=date]").filter({ visible: true });
-  await today.click();
-  await expect(page.getByText("Nothing on this day.")).toBeVisible();
-  await follow(
-    page,
-    "Add to schedule",
-    /\/schedule\/new\?date=\d{4}-\d{2}-\d{2}$/,
-  );
+  await page.locator("[aria-current=date]").filter({ visible: true }).click();
+  await button(page, /^Add to \w+day$/).click();
+  await dialog(page, "Add to schedule").getByRole("link", { name: /Something I'm doing/ }).click();
+  await expect(page).toHaveURL(/\/schedule\/new\?kind=plan&date=\d{4}-\d{2}-\d{2}$/);
 });

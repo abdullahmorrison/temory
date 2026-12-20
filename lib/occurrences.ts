@@ -76,3 +76,32 @@ export const REPEAT_LABELS: Record<Repeat, string> = {
   weekly: "Every week",
   yearly: "Every year",
 };
+
+const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/** The Monday of the week holding `date`; the schedule's weeks start on Monday. */
+export function weekStart(date: string) {
+  return addDays(date, -((toDay(date).getUTCDay() + 6) % 7));
+}
+
+/** "Every Sunday", "Every year", or "" for a one-off. */
+export function repeatLabel(item: { date: string; repeat: Repeat }) {
+  if (item.repeat === "weekly") return `Every ${WEEKDAY_NAMES[toDay(item.date).getUTCDay()]}`;
+  return item.repeat === "yearly" ? "Every year" : "";
+}
+
+/** How far `date` is from `today`: "Today", "Tomorrow", "In 6 days", "Yesterday", "3 days ago". */
+export function relativeDay(date: string, today: string) {
+  const days = Math.round((toDay(date).getTime() - toDay(today).getTime()) / 86_400_000);
+  if (days === 0) return "Today";
+  if (days === 1) return "Tomorrow";
+  if (days === -1) return "Yesterday";
+  return days > 0 ? `In ${days} days` : `${-days} days ago`;
+}
+
+/** The first sentence or line of a plan's text, which names it in lists: "Pickleball with Jordan". */
+export function firstSentence(text: string) {
+  const line = text.trim().split("\n")[0];
+  const end = line.search(/[.!?](\s|$)/);
+  return (end === -1 ? line : line.slice(0, end)).trim();
+}
