@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { type AnySQLiteColumn, index, integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 const createdAt = () => text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`);
 
@@ -53,8 +53,10 @@ export const entries = sqliteTable("entries", {
   body: text("body").notNull(),
   date: text("date").notNull(), // YYYY-MM-DD
   time: text("time"), // HH:MM on the writer's clock; empty when unknown, as for moments logged on a later day
+  // The event on your schedule this moment was logged from, if any.
+  eventId: integer("event_id").references((): AnySQLiteColumn => scheduleItems.id, { onDelete: "set null" }),
   createdAt: createdAt(),
-});
+}, (t) => [index("entries_event_id").on(t.eventId)]);
 
 // Who a moment is with. No rows means a solo moment.
 export const entryPeople = sqliteTable(
@@ -123,4 +125,49 @@ export const entryActivities = sqliteTable(
   },
   // The primary key covers lookups by entry; the index covers an activity's moments.
   (t) => [primaryKey({ columns: [t.entryId, t.activityId] }), index("entry_activities_activity_id").on(t.activityId)],
+);
+
+// A dated thing on your schedule: something you're doing ("plan"), or something happening in someone
+// else's life ("theirs"), like their job interview or anniversary.
+export const scheduleItems = sqliteTable("schedule_items", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  userId: integer("user_id"),
+  kind: text("kind", { enum: ["plan", "theirs"] }).notNull(),
+  title: text("title").notNull(),
+  date: text("date").notNull(), // YYYY-MM-DD; for a repeating item, the first time it happens
+  time: text("time"), // HH:MM on your clock; empty for all day
+  repeat: text("repeat", { enum: ["never", "weekly", "yearly"] }).notNull().default("never"),
+  notes: text("notes").notNull().default(""),
+  createdAt: createdAt(),
+});
+
+// Who a schedule item is with, or, for one in someone's life, whose it is (the first one added) and who else.
+export const schedulePeople = sqliteTable(
+  "schedule_people",
+  {
+    itemId: integer("item_id").notNull().references(() => scheduleItems.id, { onDelete: "cascade" }),
+    personId: integer("person_id").notNull().references(() => people.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(), // the order they were added in
+  },
+  (t) => [primaryKey({ columns: [t.itemId, t.personId] }), index("schedule_people_person_id").on(t.personId)],
+);
+
+// What a schedule item is spent doing.
+export const scheduleActivities = sqliteTable(
+  "schedule_activities",
+  {
+    itemId: integer("item_id").notNull().references(() => scheduleItems.id, { onDelete: "cascade" }),
+    activityId: integer("activity_id").notNull().references(() => activities.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.itemId, t.activityId] }), index("schedule_activities_activity_id").on(t.activityId)],
+);
+
+// Where a schedule item happens.
+export const schedulePlaces = sqliteTable(
+  "schedule_places",
+  {
+    itemId: integer("item_id").notNull().references(() => scheduleItems.id, { onDelete: "cascade" }),
+    placeId: integer("place_id").notNull().references(() => places.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.itemId, t.placeId] }), index("schedule_places_place_id").on(t.placeId)],
 );

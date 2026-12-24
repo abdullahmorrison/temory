@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, MapPin, PartyPopper, PenLine, Settings, Users } from "lucide-react";
+import { BookOpen, CalendarDays, MapPin, PartyPopper, PenLine, Settings, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
@@ -10,6 +10,7 @@ import { TemoryMark } from "@/components/temory-mark";
 const TABS = [
   { href: "/people", label: "People", Icon: Users },
   { href: "/journal", label: "Journal", Icon: BookOpen },
+  { href: "/schedule", label: "Schedule", Icon: CalendarDays },
   { href: "/activities", label: "Activities", Icon: PartyPopper },
   { href: "/places", label: "Places", Icon: MapPin },
 ] as const;
@@ -44,11 +45,11 @@ export function LogButton({ className = "" }: { className?: string }) {
 }
 
 // Form screens have their own submit button, so the floating one would compete with it.
-const FORM_ROUTES = [/^\/write$/, /^\/journal\/\d+\/edit$/, /^\/people\/new$/, /^\/people\/\d+\/edit$/, /^\/places\/new$/, /^\/places\/\d+\/edit$/];
-// The Places map, where a place's sheet takes the button's spot.
-const NO_LOG_BUTTON = [...FORM_ROUTES, /^\/places$/];
+const FORM_ROUTES = [/^\/write$/, /^\/journal\/\d+\/edit$/, /^\/people\/new$/, /^\/people\/\d+\/edit$/, /^\/places\/new$/, /^\/places\/\d+\/edit$/, /^\/schedule\/new$/, /^\/schedule\/\d+\/edit$/];
+// The Places map, where a place's sheet takes the button's spot, and Schedule, which has its own Add.
+const NO_LOG_BUTTON = [...FORM_ROUTES, /^\/places$/, /^\/schedule$/];
 
-/** Phones: floating Log a moment button above the tab bar, hidden on form screens and the Places map. */
+/** Phones: floating Log a moment button above the tab bar, hidden on form screens, the Places map and Schedule. */
 export function FloatingLogButton() {
   return (
     <WithPath

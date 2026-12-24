@@ -18,6 +18,7 @@ function read(form: FormData) {
     viaMention: form.getAll("viaMention").map(Number),
     activityIds: form.getAll("activityIds").map(Number),
     activityViaMention: form.getAll("activityViaMention").map(Number),
+    eventId: Number(form.get("eventId")) || null,
   };
 }
 
@@ -28,12 +29,19 @@ function nowDoing(my: UserDb, form: FormData) {
   if (ids.length) revalidatePath("/activities", "layout");
 }
 
-// back is where the form was opened from, so saving returns there: the journal, or a person's page.
+// back is where the form was opened from, so saving returns there: the journal, a person's page, or the schedule.
 function done(back = "/journal") {
   revalidatePath("/journal");
+  revalidatePath("/schedule", "layout"); // a moment logged from an event leaves Just happened and shows on the event
   if (back !== "/journal") revalidatePath(back);
   return { done: back };
 }
+
+// Log it on the schedule opens the form; saving goes back to the schedule. Only paths in the app are kept.
+const backFrom = (form: FormData) => {
+  const back = String(form.get("back") ?? "");
+  return /^\/schedule(\/\d+)?$/.test(back) ? back : undefined;
+};
 
 function message(e: unknown) {
   return e instanceof Error ? e.message : "Something went wrong. Try again.";
@@ -47,7 +55,7 @@ export async function addMoment(_prev: MomentFormState, form: FormData): Promise
   } catch (e) {
     return { error: message(e) };
   }
-  return done();
+  return done(backFrom(form));
 }
 
 export async function editMoment(id: number, back: string, _prev: MomentFormState, form: FormData): Promise<MomentFormState> {
